@@ -1,0 +1,28 @@
+# Android
+local.properties
+keystore.properties
+*.keystore
+**/.gradle/
+**/.kotlin/
+**/build/
+*.iml
+.idea/
+.vs/
+.vscode/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+.coverage
+coverage.xml
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*~
+*.orig
+*.rej
+.history/
+

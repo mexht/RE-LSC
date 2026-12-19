@@ -1,0 +1,202 @@
+import com.android.build.api.artifact.ScopedArtifact
+import com.android.build.api.variant.ScopedArtifacts
+import java.util.jar.JarOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = file("${rootDir}/local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+// Tuya SDK app identity for guest onboarding. Credentials are intentionally NOT committed:
+// supply appKey/appSecret in android/local.properties (see local.properties.example) or via
+// the TUYA_APP_KEY / TUYA_APP_SECRET environment variables. Use a Tuya SDK identity you are
+// authorized to use; vendor credentials are not redistributed with this source tree.
+def appKey = (localProperties.getProperty('appKey') ?: System.getenv('TUYA_APP_KEY') ?: '').trim()
+def appSecret = (localProperties.getProperty('appSecret') ?: System.getenv('TUYA_APP_SECRET') ?: '').trim()
+if (appKey.isEmpty() || appSecret.isEmpty()) {
+    throw new GradleException(
+        'Missing Tuya SDK appKey/appSecret. Add appKey=... and appSecret=... to android/local.properties ' +
+        '(copy local.properties.example) or export TUYA_APP_KEY / TUYA_APP_SECRET before building. ' +
+        'Do not commit these values.'
+    )
+}
+
+configurations.all {
+    exclude group: 'com.thingclips.smart', module: 'thingsmart-modularCampAnno'
+}
+
+android {
+    namespace 'com.emi.tuyeasie'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.relsc.light'
+        minSdk 26
+        targetSdk 35
+        versionCode 5
+        versionName '2.0.7-re5'
+
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+
+        buildConfigField 'String', 'TUYA_APP_KEY', "\"${appKey}\""
+        buildConfigField 'String', 'TUYA_APP_SECRET', "\"${appSecret}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+        compose true
+    }
+
+    // Signing is optional for source builds. Provide android/keystore.properties (see
+    // keystore.properties.example) or set RE_LSC_KEYSTORE_PROPERTIES to a properties file outside the repo.
+    def keystorePropertiesFile = null
+    def envKeystoreProperties = System.getenv('RE_LSC_KEYSTORE_PROPERTIES')
+    if (envKeystoreProperties && file(envKeystoreProperties).exists()) {
+        keystorePropertiesFile = file(envKeystoreProperties)
+    } else if (rootProject.file("keystore.properties").exists()) {
+        keystorePropertiesFile = rootProject.file("keystore.properties")
+    }
+    def keystoreProperties = new Properties()
+    if (keystorePropertiesFile != null) {
+        keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile != null) {
+                storeFile rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword keystoreProperties.getProperty("storePassword")
+                keyAlias keystoreProperties.getProperty("keyAlias")
+                keyPassword keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystorePropertiesFile != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+            pickFirsts += '**/libthing_security.so'
+        }
+    }
+}
+
+// The app ships its own com.thingclips.smart.security.jni classes. Debug dexing keeps app and library
+// dex files apart, so the app copy wins by load order; release merges everything, so the SDK copy must go.
+abstract class DropSdkSecurityJniTask extends DefaultTask {
+    static final Set<String> OVERRIDDEN = [
+        'com/thingclips/smart/security/jni/JNICLibrary.class',
+        'com/thingclips/smart/security/jni/SecureNativeApi.class'
+    ] as Set
+
+    @InputFiles
+    abstract ListProperty<RegularFile> getAllJars()
+
+    @InputFiles
+    abstract ListProperty<Directory> getAllDirectories()
+
+    @OutputFile
+    abstract RegularFileProperty getOutput()
+
+    @TaskAction
+    void run() {
+        def dropped = new HashSet<String>()
+        new JarOutputStream(output.get().asFile.newOutputStream()).withCloseable { out ->
+            allDirectories.get().each { directory ->
+                def root = directory.asFile
+                root.eachFileRecurse(groovy.io.FileType.FILES) { file ->
+                    out.putNextEntry(new ZipEntry(root.toPath().relativize(file.toPath()).toString().replace(File.separatorChar, '/' as char)))
+                    file.withInputStream { out << it }
+                    out.closeEntry()
+                }
+            }
+            allJars.get().each { jar ->
+                new ZipFile(jar.asFile).withCloseable { zip ->
+                    zip.entries().each { entry ->
+                        if (entry.directory || entry.name.startsWith('META-INF/') || entry.name == 'module-info.class') return
+                        if (OVERRIDDEN.contains(entry.name)) {
+                            dropped.add(entry.name)
+                            return
+                        }
+                        out.putNextEntry(new ZipEntry(entry.name))
+                        zip.getInputStream(entry).withCloseable { out << it }
+                        out.closeEntry()
+                    }
+                }
+            }
+        }
+        if (dropped != OVERRIDDEN) {
+            throw new GradleException("Expected the Tuya SDK to define ${OVERRIDDEN - dropped}")
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType('release')) { variant ->
+        def task = project.tasks.register("${variant.name}DropSdkSecurityJni", DropSdkSecurityJniTask)
+        variant.artifacts.forScope(ScopedArtifacts.Scope.ALL)
+            .use(task)
+            .toTransform(ScopedArtifact.CLASSES.INSTANCE, { it.allJars }, { it.allDirectories }, { it.output })
+    }
+}
+
+tasks.matching { it.name == 'processDebugManifestForPackage' }.configureEach {
+    doLast {
+        def manifest = file("${buildDir}/intermediates/packaged_manifests/debug/processDebugManifestForPackage/AndroidManifest.xml")
+        def original = manifest.text
+        def updated = original.replace('android:debuggable="true"', 'android:debuggable="false"')
+        if (original == updated) {
+            throw new GradleException('Expected generated debug manifest to contain android:debuggable="true"')
+        }
+        manifest.text = updated
+    }
+}
+
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2024.12.01')
+    implementation 'androidx.activity:activity-compose:1.9.3'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7'
+    debugImplementation 'androidx.compose.ui:ui-tooling'
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+    implementation 'io.coil-kt:coil-compose:2.7.0'
+    implementation 'com.alibaba:fastjson:1.1.67.android'
+    implementation 'com.googlecode.libphonenumber:libphonenumber:8.13.50'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.squareup.okhttp3:okhttp-urlconnection:4.12.0'
+    implementation 'com.thingclips.smart:thingsmart:7.11.0'
+
+    testImplementation 'junit:junit:4.13.2'
+}

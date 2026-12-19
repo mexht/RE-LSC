@@ -1,0 +1,4 @@
+tinytuya>=1.22
+numpy>=1.24
+# Wayland/KWin ambilight capture also needs python-dbus (system package `python-dbus`,
+# available through the project's --system-site-packages virtualenv on KDE systems).

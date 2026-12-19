@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Light bulb -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,25a18,18 0,0 0,-11.2,32.1c2.2,1.7 3.6,4.1 4.2,6.9h14c0.6,-2.8 2,-5.2 4.2,-6.9A18,18 0,0 0,54,25z" />
+    <!-- Screw base -->
+    <path
+        android:fillColor="#FFFFD166"
+        android:pathData="M46,66h16v4.2h-16z M48.2,72h11.6v3.6h-11.6z M51.2,77.2h5.6v3.2h-5.6z" />
+    <!-- Light rays -->
+    <path
+        android:strokeColor="#FFFFD166"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M54,12v5.5 M27,23l4.6,3.8 M81,23l-4.6,3.8 M18,52h5.5 M84.5,52h5.5" />
+</vector>

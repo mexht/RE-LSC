@@ -1,0 +1,7 @@
+# Copy to android/local.properties (never commit the real file) and fill in your values.
+# Android SDK location (or export ANDROID_HOME instead):
+sdk.dir=/path/to/Android/Sdk
+# Tuya SDK app identity required for guest onboarding. Not shipped with this repository.
+# Use your own Tuya SDK app key/secret, or a valid identity for which you have authorization.
+appKey=your_tuya_sdk_app_key
+appSecret=your_tuya_sdk_app_secret
