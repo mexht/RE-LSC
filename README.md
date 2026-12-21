@@ -150,13 +150,14 @@ The Linux machine and lights must be on the same LAN/VLAN and TCP port 6668 must
 
 - Preset: **Ambilight** — targets a configured lightstrip (in the test setup, a Tuya 3.5 strip named `Monitor Strip`); `screen=primary` (resolved at runtime, e.g. **DP-3**, 2560×1440@144), `mode=edges`, `10 fps`, `brightness 0–85%`, `gamma=0.7`, `saturation ×1.25`, smoothing `0.35` colour / `0.25` brightness.
 - Startup default: `config.startup.preset = "Ambilight"` (shown as `★ startup default` in `re-lsc profile list`).
-- XDG autostart installed: `~/.config/autostart/re-lsc.desktop` → `linux/relsc-startup.sh` → waits 5 s for KWin/DBus/network, then runs `re-lsc startup`; retries up to 18 times if the session/light is not ready yet. Log: `~/.local/state/re-lsc/ambilight.log`.
+- XDG autostart installed: `~/.config/autostart/re-lsc.desktop` → `linux/relsc-startup.sh` → waits 5 s for KWin/DBus/network, sends an explicit power-on (`re-lsc wake`) to the startup device, then runs `re-lsc startup`; retries wake+startup up to 18 times at 5 s intervals if the session/light is still coming up. A strip that was off at boot is powered on automatically. Log: `~/.local/state/re-lsc/ambilight.log`.
 
 ```bash
 ./re-lsc profile startup                         # show startup preset + autostart/running status
 ./re-lsc autostart status                        # same autostart information
 
 ./re-lsc ambilight --preset Ambilight            # run the saved preset in the foreground
+./re-lsc wake                                    # send a power-on signal to the startup device (used by autostart)
 ./re-lsc startup                                 # what the PC runs at login (foreground; Ctrl+C stops)
 ./re-lsc ambilight --stop                        # stop the background/autostart instance cleanly
 ./re-lsc ambilight --dry-run --verbose --duration 3   # preview capture/stats without touching the light
@@ -181,6 +182,7 @@ How it works:
 - **Capture:** KWin `ScreenShot2.CaptureScreen` for the primary output (lowest KScreen priority among enabled+connected outputs; currently `DP-3`). Frames arrive as raw `RGBX8888`; capture costs ≈8–10 ms, colour analysis ≈0.2 ms.
 - **Colour & brightness:** the frame is downsampled to 64×36 samples. `edges` weights the outer 22 % border ×1.0 and the centre ×0.25; `full` weights everything equally; `center` weights the middle. Hue/saturation come from a brightness-weighted RGB average (bright pixels contribute more, avoiding muddy averages), with a saturation multiplier. Brightness comes from perceived luma (`0.2126R + 0.7152G + 0.0722B`) mapped through gamma to `min_brightness_pct..max_brightness_pct`. Smoothed over time in RGB + luma to avoid flicker.
 - **Output:** encoded into the light's colour DP format (the tested LSC strip uses 12-hex `hhhhssssvvvv`), written to DP 24 over one persistent Tuya 3.5 connection with `nowait` sends plus non-blocking socket drain (≈10 ms per update after the first handshake), only when the payload changes. On start it ensures `work_mode=colour` and power on; on clean exit (`--stop`, Ctrl+C, `--duration`) it restores the previous colour/mode/power unless `--no-restore` is passed.
+- **Boot power-on:** `relsc-startup.sh` calls `re-lsc wake` before each startup attempt. `wake` resolves the startup preset's device and writes a blocking, acknowledged `switch_led=true` to its power DP (if the device has one); the log reports whether it was previously on or off. This also retries cleanly while the strip's Wi-Fi is still booting after the PC starts.
 - `profile list` marks the startup preset; `profile apply Ambilight` also runs the ambilight loop; random-preset apply/apply-random skip dynamic ambilight presets.
 - **Memory footprint:** the daemon reuses one preallocated frame buffer and streams KWin's pipe directly into it with `os.readv` (no per-frame ~15 MB bytes copies), sets glibc `MALLOC_ARENA_MAX=2` / `MALLOC_TRIM_THRESHOLD_` / `MALLOC_MMAP_THRESHOLD_` in the launchers, and imports tinytuya's local-LAN half without its optional Cloud/`requests`/`colorama` stack. Measured steady RSS dropped from **≈120 MB to ≈69 MB** (PSS ≈104 MB → ≈53 MB) with zero swap; the high-water mark is stable over thousands of frames.
 
@@ -229,7 +231,7 @@ Detailed protocol, keys, test vectors and limitations: **[REPORT.md](REPORT.md)*
 ├── re-lsc                      # Linux CLI wrapper (uses ./.venv)
 ├── linux/re_lsc.py             # CLI source (tinytuya local control, profiles, ambilight runtime, startup)
 ├── linux/ambilight.py          # KWin ScreenShot2 capture + frame analysis
-├── linux/relsc-startup.sh      # XDG autostart wrapper (waits/retries, logs to ~/.local/state/re-lsc/ambilight.log)
+├── linux/relsc-startup.sh      # XDG autostart wrapper (wake power-on + startup, waits/retries, logs)
 ├── linux/requirements.txt
 ├── dist/RE-LSC-Local-2.0.7-re5.apk
 ├── dist/SHA256SUMS
@@ -285,6 +287,6 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 - A **lightbulb** was not tested at the time of writing; pair it in the app and export again. If its schema exposes brightness/colour temperature, the same Light panel and `./re-lsc bright` / `temp` commands apply.
 - The Linux CLI controls **LAN/Wi-Fi Tuya devices** (IPv4, TCP 6668). Bluetooth-only lights are not controlled by `re-lsc`; pair/control them in the Android app (Linux BLE control would need a separate BLE client).
 - Ambilight capture currently uses **KWin ScreenShot2** (KDE Plasma 6 Wayland, verified on KWin 6.8.4). GNOME/Sway/Hyprland would need a different capture backend. The project `.venv` uses `--system-site-packages` so it can import the distro's `dbus` and `numpy` packages alongside `tinytuya`.
-- To enable ambilight at login, run `./re-lsc ambilight "<device>" --save-preset Ambilight` (saves the preset, sets it as startup default, installs XDG autostart, and exits). Use `./re-lsc startup` in the foreground, `./re-lsc ambilight --stop` to stop a running instance cleanly, or `./re-lsc autostart remove` to disable automatic startup. Stop ambilight before manually applying static presets if you want the colour to stay fixed.
+- To enable ambilight at login, run `./re-lsc ambilight "<device>" --save-preset Ambilight` (saves the preset, sets it as startup default, installs XDG autostart, and exits). Autostart sends an explicit power-on (`re-lsc wake`) before starting the loop, so a lightstrip that was off at PC boot turns on automatically. Use `./re-lsc startup` in the foreground, `./re-lsc ambilight --stop` to stop a running instance cleanly, or `./re-lsc autostart remove` to disable automatic startup. Stop ambilight before manually applying static presets if you want the colour to stay fixed.
 - **Privacy and secrets:** `~/.config/re-lsc/config.json`, exported `relsc-export.json` bundles, and the phone's app data contain device IDs and local keys — treat them as credentials and never commit them. Re-pairing a device rotates its local key. Build credentials (`appKey`/`appSecret`) and signing keystores are intentionally not included in this repository.
 - The prebuilt APK is signed with the maintainer's private key and is not reproducible without it; for your own releases, build and sign with your own key. No warranty — use at your own risk.

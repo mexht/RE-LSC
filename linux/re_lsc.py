@@ -1783,6 +1783,7 @@ def run_ambilight(
                     tty.set_value(str(sw["id"]), True, nowait=True)
                     time.sleep(0.05)
                     _drain_socket(tty, 0.05)
+                    print(f"{dev['name']}: power-on signal sent (DP {sw['id']})", flush=True)
                 except Exception as exc:
                     print(f"Warning: could not turn light on: {exc}", flush=True)
             if md and "colour" in schema.get("modes", []) and str(original.get("mode")) != "colour":
@@ -1995,10 +1996,9 @@ def cmd_ambilight(args: argparse.Namespace) -> int:
     )
 
 
-def cmd_startup(args: argparse.Namespace) -> int:
-    config = load_config()
+def _startup_target(config: dict[str, Any], args: argparse.Namespace) -> tuple[str, dict[str, Any], dict[str, Any]]:
     startup = config.get("startup") if isinstance(config.get("startup"), dict) else {}
-    name = args.preset or startup.get("preset")
+    name = getattr(args, "preset", None) or startup.get("preset")
     if not name:
         raise SystemExit(
             "No startup preset configured. Create an ambilight preset with:\n"
@@ -2006,6 +2006,30 @@ def cmd_startup(args: argparse.Namespace) -> int:
         )
     name, profile = _profile_lookup(config, str(name))
     dev = _device_for_profile(config, profile, getattr(args, "device", None))
+    return name, profile, dev
+
+
+def cmd_wake(args: argparse.Namespace) -> int:
+    config = load_config()
+    _name, _profile, dev = _startup_target(config, args)
+    schema = find_dps(dev)
+    dp = schema.get("switch")
+    if not dp:
+        print(f"{dev['name']}: no power data point; wake signal skipped.", flush=True)
+        return 0
+    tty, result, _version = resolve_and_connect(config, dev)
+    was_on = bool((result.get("dps") or {}).get(str(dp["id"])))
+    push_dp(tty, dp["id"], True)
+    print(
+        f"{dev['name']}: power-on signal sent (DP {dp['id']}; was {'on' if was_on else 'off'})",
+        flush=True,
+    )
+    return 0
+
+
+def cmd_startup(args: argparse.Namespace) -> int:
+    config = load_config()
+    name, profile, dev = _startup_target(config, args)
     if profile.get("kind") == "ambilight":
         return _run_ambilight_profile(config, dev, profile, name=name, verbose=getattr(args, "verbose", False))
     print(f"Applying startup preset '{name}' to {dev['name']}…", flush=True)
@@ -2423,6 +2447,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--no-restore", action="store_true", help="do not restore the previous light state when ambilight exits")
     sp.add_argument("--stop", action="store_true", help="stop the running ambilight process")
     sp.set_defaults(func=cmd_ambilight)
+
+    sp = sub.add_parser("wake", help="send a power-on signal to the device configured for PC startup (used by XDG autostart)")
+    sp.add_argument("device", nargs="?", help="override the target device")
+    sp.add_argument("--preset", help="override the startup preset name")
+    sp.set_defaults(func=cmd_wake)
 
     sp = sub.add_parser("startup", help="run the preset configured for PC startup (used by XDG autostart)")
     sp.add_argument("device", nargs="?", help="override the target device")
