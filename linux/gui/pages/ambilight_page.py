@@ -56,7 +56,7 @@ class AmbilightPage(QtWidgets.QWidget):
         self.status_label.setObjectName("MutedLabel")
         status_row.addWidget(self.status_label, 1)
 
-        self.dry_run_btn = QtWidgets.QPushButton(theme_icon("camera-photo", "view-preview"), "Test Capture")
+        self.dry_run_btn = QtWidgets.QPushButton(theme_icon("view-preview", "camera-photo"), "Test Capture")
         self.dry_run_btn.setToolTip("Capture a quick sample via KWin ScreenShot2 without changing the light")
         self.dry_run_btn.clicked.connect(self._on_dry_run)
         status_row.addWidget(self.dry_run_btn)

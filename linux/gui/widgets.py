@@ -241,8 +241,8 @@ class HueBar(QtWidgets.QWidget):
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
         self._hue = 210.0
-        self.setMinimumHeight(20)
-        self.setMaximumHeight(22)
+        self.setMinimumHeight(22)
+        self.setMaximumHeight(24)
         self.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
 
     def hue(self) -> float:
@@ -253,8 +253,8 @@ class HueBar(QtWidgets.QWidget):
         self.update()
 
     def _hue_at(self, x: float) -> float:
-        w = max(1.0, float(self.width() - 12))
-        frac = max(0.0, min(1.0, (x - 6.0) / w))
+        w = max(1.0, float(self.width() - 18))
+        frac = max(0.0, min(1.0, (x - 9.0) / w))
         return frac * 360.0
 
     def mousePressEvent(self, event: QtGui.QMouseEvent) -> None:
@@ -278,7 +278,7 @@ class HueBar(QtWidgets.QWidget):
     def paintEvent(self, _event: QtGui.QPaintEvent) -> None:
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-        rect = QtCore.QRectF(6, 4, max(10, self.width() - 12), self.height() - 8)
+        rect = QtCore.QRectF(9, 5, max(10, self.width() - 18), self.height() - 10)
 
         grad = QtGui.QLinearGradient(rect.left(), 0, rect.right(), 0)
         for idx, stop in enumerate((0.0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1.0)):
@@ -321,10 +321,11 @@ class ColorPad(QtWidgets.QWidget):
         self.update()
 
     def _sv_at(self, pos: QtCore.QPointF) -> tuple[float, float]:
-        w = max(1.0, float(self.width() - 2))
-        h = max(1.0, float(self.height() - 2))
-        s = max(0.0, min(1.0, (pos.x() - 1.0) / w))
-        v = max(0.0, min(1.0, 1.0 - (pos.y() - 1.0) / h))
+        pad = 8.0
+        w = max(1.0, float(self.width()) - pad * 2.0)
+        h = max(1.0, float(self.height()) - pad * 2.0)
+        s = max(0.0, min(1.0, (pos.x() - pad) / w))
+        v = max(0.0, min(1.0, 1.0 - (pos.y() - pad) / h))
         return s, v
 
     def mousePressEvent(self, event: QtGui.QMouseEvent) -> None:
@@ -348,7 +349,8 @@ class ColorPad(QtWidgets.QWidget):
     def paintEvent(self, _event: QtGui.QPaintEvent) -> None:
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-        rect = QtCore.QRectF(1, 1, max(10, self.width() - 2), max(10, self.height() - 2))
+        pad = 8.0
+        rect = QtCore.QRectF(pad, pad, max(10.0, self.width() - pad * 2.0), max(10.0, self.height() - pad * 2.0))
 
         path = QtGui.QPainterPath()
         path.addRoundedRect(rect, 7.0, 7.0)

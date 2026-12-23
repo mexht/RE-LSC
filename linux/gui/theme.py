@@ -193,22 +193,18 @@ QWidget#Sidebar {{
     background-color: {sidebar_bg};
     border-right: 1px solid {border};
 }}
-QListWidget#NavList {{
-    background: transparent;
-    border: none;
-    outline: none;
-    padding: 4px 6px;
-}}
-QListWidget#NavList::item {{
-    padding: 8px 12px;
-    margin: 2px 0;
+QPushButton#NavButton {{
+    background-color: transparent;
+    border: 1px solid transparent;
     border-radius: 6px;
+    padding: 8px 12px;
+    text-align: left;
     color: {text.name()};
 }}
-QListWidget#NavList::item:hover {{
+QPushButton#NavButton:hover {{
     background-color: {hover_bg};
 }}
-QListWidget#NavList::item:selected {{
+QPushButton#NavButton:checked {{
     background-color: {selected_bg};
     color: {text.name()};
     font-weight: 600;

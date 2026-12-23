@@ -7,9 +7,52 @@ from .pages.devices_page import DevicesPage
 from .pages.light_page import LightPage
 from .pages.presets_page import PresetsPage
 from .pages.settings_page import SettingsPage
-from .qt_compat import QtCore, QtGui, QtWidgets
+from .qt_compat import QtCore, QtGui, QtWidgets, Signal
 from .theme import ThemeManager
 from .widgets import theme_icon
+
+
+class NavRail(QtWidgets.QWidget):
+    """Button-based vertical navigation rail that respects KDE font metrics and DPI without clipping."""
+
+    currentRowChanged = Signal(int)
+
+    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._layout = QtWidgets.QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 4, 0, 4)
+        self._layout.setSpacing(4)
+        self._group = QtWidgets.QButtonGroup(self)
+        self._group.setExclusive(True)
+        self._buttons: list[QtWidgets.QPushButton] = []
+
+    def add_item(self, label: str, icon: QtGui.QIcon) -> QtWidgets.QPushButton:
+        idx = len(self._buttons)
+        btn = QtWidgets.QPushButton(icon, f"  {label}")
+        btn.setObjectName("NavButton")
+        btn.setCheckable(True)
+        btn.setIconSize(QtCore.QSize(18, 18))
+        btn.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        btn.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
+        self._group.addButton(btn, idx)
+        self._buttons.append(btn)
+        btn.clicked.connect(lambda _c, i=idx: self.currentRowChanged.emit(i))
+        self._layout.addWidget(btn)
+        return btn
+
+    def setCurrentRow(self, row: int) -> None:
+        if 0 <= row < len(self._buttons):
+            self._buttons[row].setChecked(True)
+            self.currentRowChanged.emit(row)
+
+    def currentRow(self) -> int:
+        for idx, btn in enumerate(self._buttons):
+            if btn.isChecked():
+                return idx
+        return -1
+
+    def button(self, row: int) -> QtWidgets.QPushButton | None:
+        return self._buttons[row] if 0 <= row < len(self._buttons) else None
 
 
 class MainWindow(QtWidgets.QMainWindow):
@@ -63,11 +106,8 @@ class MainWindow(QtWidgets.QMainWindow):
         brand_row.addLayout(brand_text, 1)
         sb_lay.addLayout(brand_row)
 
-        # Navigation items
-        self.nav_list = QtWidgets.QListWidget()
-        self.nav_list.setObjectName("NavList")
-        self.nav_list.setIconSize(QtCore.QSize(18, 18))
-        self.nav_list.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        # Navigation items (button-based rail: never clips text/icons across DPI or Breeze font sizes)
+        self.nav_list = NavRail()
         self._nav_specs = [
             ("Light", ("lightbulb", "preferences-desktop-color", "brightness-high")),
             ("Presets", ("view-list-icons", "bookmarks", "rating")),
@@ -76,8 +116,9 @@ class MainWindow(QtWidgets.QMainWindow):
             ("Settings", ("configure", "preferences-system")),
         ]
         for label, icon_names in self._nav_specs:
-            self.nav_list.addItem(QtWidgets.QListWidgetItem(theme_icon(*icon_names), label))
-        sb_lay.addWidget(self.nav_list, 1)
+            self.nav_list.add_item(label, theme_icon(*icon_names))
+        sb_lay.addWidget(self.nav_list)
+        sb_lay.addStretch(1)
 
         # Sidebar footer: live ambilight pill + quick System/Light/Dark switch
         self.ambi_footer_label = QtWidgets.QLabel("Ambilight: Off")
@@ -224,9 +265,9 @@ class MainWindow(QtWidgets.QMainWindow):
     def _refresh_icons(self) -> None:
         """Re-fetch monochrome KDE Breeze icons after Light/Dark icon-theme switches."""
         for idx, (_label, icon_names) in enumerate(self._nav_specs):
-            item = self.nav_list.item(idx)
-            if item is not None:
-                item.setIcon(theme_icon(*icon_names))
+            btn = self.nav_list.button(idx)
+            if btn is not None:
+                btn.setIcon(theme_icon(*icon_names))
         self.light_page.refresh_btn.setIcon(theme_icon("view-refresh"))
         self.light_page.wake_btn.setIcon(theme_icon("system-reboot", "media-playback-start"))
         self.light_page.save_preset_btn.setIcon(theme_icon("document-save"))
@@ -244,7 +285,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.presets_page.json_btn.setIcon(theme_icon("code-context", "document-preview"))
         self.presets_page.delete_btn.setIcon(theme_icon("edit-delete"))
         self.ambilight_page.log_btn.setIcon(theme_icon("text-x-log", "document-preview"))
-        self.ambilight_page.dry_run_btn.setIcon(theme_icon("camera-photo", "view-preview"))
+        self.ambilight_page.dry_run_btn.setIcon(theme_icon("view-preview", "camera-photo"))
         self.ambilight_page.start_btn.setIcon(theme_icon("media-playback-start"))
         self.ambilight_page.stop_btn.setIcon(theme_icon("media-playback-stop"))
         self.ambilight_page.refresh_screens_btn.setIcon(theme_icon("view-refresh"))
@@ -261,7 +302,10 @@ class MainWindow(QtWidgets.QMainWindow):
     def _update_theme_pill(self, mode: str, resolved: str) -> None:
         if mode == "system":
             label = f"Theme: Auto ({resolved.capitalize()})"
-            ico = theme_icon("preferences-desktop-theme", "color-management")
+            ico = theme_icon(
+                "weather-clear-night" if resolved == "dark" else "weather-clear",
+                "preferences-desktop-theme",
+            )
         elif mode == "dark":
             label = "Theme: Dark"
             ico = theme_icon("weather-clear-night", "color-management")
@@ -269,7 +313,7 @@ class MainWindow(QtWidgets.QMainWindow):
             label = "Theme: Light"
             ico = theme_icon("weather-clear", "color-management")
         self.theme_quick_btn.setIcon(ico)
-        self.theme_quick_btn.setText(label)
+        self.theme_quick_btn.setText(f" {label}")
 
     def show_toast(self, message: str, is_error: bool = False) -> None:
         self.toast_label.setText(message)

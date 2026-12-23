@@ -1027,11 +1027,20 @@ class _FunctionTask(QtCore.QRunnable):
         try:
             result = self._fn()
         except BackendError as exc:
-            self.signals.failed.emit(str(exc))
+            try:
+                self.signals.failed.emit(str(exc))
+            except RuntimeError:
+                pass
         except Exception as exc:
-            self.signals.failed.emit(str(exc))
+            try:
+                self.signals.failed.emit(str(exc))
+            except RuntimeError:
+                pass
         else:
-            self.signals.finished.emit(result)
+            try:
+                self.signals.finished.emit(result)
+            except RuntimeError:
+                pass
 
 
 class TaskRunner(QtCore.QObject):
