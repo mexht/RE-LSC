@@ -322,6 +322,32 @@ class GuiTestSuite(unittest.TestCase):
         finally:
             win.close()
 
+    def test_launcher_scripts_follow_symlinks(self) -> None:
+        import subprocess
+
+        bin_dir = self.tmp_path / "local_bin"
+        bin_dir.mkdir()
+        chain_dir = self.tmp_path / "chain_bin"
+        chain_dir.mkdir()
+
+        # Direct symlink and chained relative symlink (mirrors ~/.local/bin -> repo).
+        for name in ("re-lsc", "re-lsc-gui"):
+            direct = bin_dir / name
+            direct.symlink_to(REPO_ROOT / name)
+            chained = chain_dir / name
+            chained.symlink_to(os.path.relpath(direct, chain_dir))
+
+            for link in (direct, chained):
+                proc = subprocess.run(
+                    [str(link), "--help"],
+                    cwd=str(self.tmp_path),
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                self.assertEqual(proc.returncode, 0, msg=f"{link} failed: {proc.stderr}")
+                self.assertIn(name, proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

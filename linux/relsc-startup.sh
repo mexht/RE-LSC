@@ -3,7 +3,13 @@
 # power-on signal to the startup device, runs the startup preset, and retries briefly
 # if the desktop session or the light is not ready yet.
 set -u
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+    LINK_DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+    SOURCE="$(readlink "$SOURCE")"
+    [[ "$SOURCE" != /* ]] && SOURCE="$LINK_DIR/$SOURCE"
+done
+DIR="$(cd -P "$(dirname "$SOURCE")/.." && pwd)"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/re-lsc"
 LOG="$STATE/ambilight.log"
 mkdir -p "$STATE" || exit 1
