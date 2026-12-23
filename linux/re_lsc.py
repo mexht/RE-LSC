@@ -2278,6 +2278,18 @@ def interactive_loop(dev: dict[str, Any], config: dict[str, Any]) -> None:
             cached = None
 
 
+def cmd_gui(args: argparse.Namespace) -> int:
+    gui_entry = Path(__file__).resolve().with_name("re_lsc_gui.py")
+    if not gui_entry.is_file():
+        raise SystemExit(f"GUI entrypoint missing: {gui_entry}")
+    cmd = [sys.executable, str(gui_entry)]
+    if getattr(args, "theme", None):
+        cmd += ["--theme", args.theme]
+    if getattr(args, "page", None):
+        cmd += ["--page", args.page]
+    os.execv(sys.executable, cmd)
+
+
 def cmd_ui(args: argparse.Namespace) -> int:
     config = load_config()
     devices = config.get("devices") or []
@@ -2466,6 +2478,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("ui", aliases=["interactive", "shell"], help="interactive remote-control prompt for one light")
     sp.add_argument("device", nargs="?")
     sp.set_defaults(func=cmd_ui)
+
+    sp = sub.add_parser("gui", help="launch the lightweight KDE Plasma desktop GUI")
+    sp.add_argument("--theme", choices=["system", "light", "dark"], help="override initial theme mode")
+    sp.add_argument("--page", choices=["light", "presets", "ambilight", "devices", "settings"], default="light", help="initial page")
+    sp.set_defaults(func=cmd_gui)
 
     return p
 

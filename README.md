@@ -5,7 +5,7 @@
 This project reverse-engineers the **LSC Smart Connect 2.0.7** Android app (`com.lscsmartconnection.smart`) and provides an account-free replacement workflow for LSC/Tuya lightbars and bulbs:
 
 - **RE-LSC Local** — Android app (`com.relsc.light`), a modified MIT-licensed fork of [Tuyeasie](https://github.com/esauvisky/Tuyeasie), that pairs LSC/Tuya lights with an automatic **guest** Tuya session. **No email, password, or account sign-up is needed.** It has a Light panel (power, brightness, colour temperature, colour presets/hue/saturation, presets/randomizers) and exports a bundle for Linux.
-- **`re-lsc`** — Linux CLI that controls the same lights **entirely over your LAN** (Tuya local protocol, TCP 6668) using the exported device IDs, local keys, and DP schema. It supports presets/randomizers and an optional KDE/KWin Wayland **ambilight** mode. At control time it uses **no account and no cloud connection**.
+- **`re-lsc`** — Linux CLI and optional lightweight **KDE Plasma GUI** (`./re-lsc-gui` / `./re-lsc gui`) that control the same lights **entirely over your LAN** (Tuya local protocol, TCP 6668) using the exported device IDs, local keys, and DP schema. It supports presets/randomizers and an optional KDE/KWin Wayland **ambilight** mode. At control time it uses **no account and no cloud connection**.
 - **`REPORT.md`** — full reverse-engineering notes (keys, signing, encryption, API endpoints, guest onboarding, verification).
 - **`NOTICE.md`** and `LICENSES/` — credits and third-party license texts.
 
@@ -142,6 +142,26 @@ Presets are stored in the app (`reslc_light_presets` SharedPreferences), shared 
 
 The Linux machine and lights must be on the same LAN/VLAN and TCP port 6668 must be reachable. If UDP broadcast is blocked, set the IP manually. Supported local protocol versions: `3.1`, `3.3`, `3.4`, `3.5` (auto-tried if unknown).
 
+### KDE Plasma GUI (`re-lsc-gui`)
+
+For desktop use on KDE Plasma 6, launch the lightweight native Qt6/Breeze GUI:
+
+```bash
+./re-lsc-gui        # or: ./re-lsc gui
+```
+
+- **Low footprint:** built with native Qt6 Widgets (`PyQt6` preferred, `PySide6` fallback) using Plasma's Breeze style — no Electron/Chromium, no cloud services, no background GUI daemon. Closing the window exits the GUI completely; Ambilight runs independently in its existing detached daemon process.
+- **Full feature coverage:**
+  - **Light:** device selector, live refresh, power switch, wake, work modes, brightness / colour-level slider, colour temperature, interactive HSV pad + hue bar + swatches + hex/picker, and a collapsible Raw Data Points inspector & writer.
+  - **Presets:** save live state, define/edit presets (including raw DPs), create & apply random presets, set/clear startup default, inspect JSON, import/export.
+  - **Ambilight:** start/stop daemon, KWin output auto-detection (`kscreen-doctor`), sampling region (`edges`/`full`/`center`), all tuning parameters, dry-run capture preview, preset save/load, and log viewer.
+  - **Devices:** edit name/IP/protocol version, import `relsc-export.json`, ADB pull from a connected phone, and Tuya UDP LAN broadcast scan.
+  - **Settings:**
+    - **Autostart handler** switch (`~/.config/autostart/re-lsc.desktop` → `linux/relsc-startup.sh`) + startup preset selector, Wake, and Run Startup Now.
+    - **Autostart GUI at login** switch (`~/.config/autostart/re-lsc-gui.desktop`) — **off by default**.
+    - **Color mode** switch (**System** / **Light** / **Dark**) with live KDE Plasma light/dark auto-detection (plus a quick theme cycle button in the sidebar footer).
+    - Optional KDE Application Launcher menu entry toggle and live memory footprint readout.
+
 ### Ambilight for KDE/KWin Wayland (optional startup preset)
 
 `re-lsc ambilight` captures the **primary monitor** through KWin's `org.kde.KWin.ScreenShot2` DBus API (raw frames over a pipe, no portal dialog, no external screenshot tool), averages colour and brightness, and streams the result to the lightstrip over the LAN.
@@ -229,7 +249,11 @@ Detailed protocol, keys, test vectors and limitations: **[REPORT.md](REPORT.md)*
 ```
 .
 ├── re-lsc                      # Linux CLI wrapper (uses ./.venv)
+├── re-lsc-gui                  # KDE Plasma GUI wrapper (uses ./.venv or system python3)
 ├── linux/re_lsc.py             # CLI source (tinytuya local control, profiles, ambilight runtime, startup)
+├── linux/re_lsc_gui.py         # KDE Plasma GUI entry point
+├── linux/gui/                  # Native Qt6/Breeze GUI modules (theme, backend, widgets, pages)
+├── linux/assets/re-lsc.svg     # Application icon
 ├── linux/ambilight.py          # KWin ScreenShot2 capture + frame analysis
 ├── linux/relsc-startup.sh      # XDG autostart wrapper (wake power-on + startup, waits/retries, logs)
 ├── linux/requirements.txt
